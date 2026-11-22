@@ -279,50 +279,16 @@ static char * process_escapes(char *queryfmt)
 	return fmt;
 }
 
-static int query_parse_option(struct tunefs_operation *op, char *arg)
-{
-	int argtype;
-
-	if (!arg) {
-		errorf("No query format specified\n");
-		return 1;
-	}
-
-	/*
-	 * We want to make sure that there are no "standard" specifiers in
-	 * the format, only our own.
-	 */
-	if (parse_printf_format(arg, 1, &argtype)) {
-		errorf("Unknown type specifier in the query format: "
-		       "\"%s\"\n",
-		       arg);
-		return 1;
-	}
-
-	op->to_private = arg;
-
-	return 0;
-}
-
-
 /*
  * When creating printf fields for ourselves, we need to avoid the
  * standard specifiers.  All lowercase specifiers are reserved by C99.
  * Reserved uppercase specifiers are: E, F, G, A, C, S, X, L
+ * C23 adds %B (binary integers, glibc >= 2.35).  We keep %B for the
+ * block size; registering it overrides the glibc conversion, so this
+ * must run before the format is validated or printed.
  */
-static int query_run(struct tunefs_operation *op, ocfs2_filesys *fs,
-		     int flags)
+static void query_register_specifiers(void)
 {
-	char *queryfmt = op->to_private;
-	char *fmt;
-
-	fmt = process_escapes(queryfmt);
-	if (!fmt) {
-		tcom_err(TUNEFS_ET_NO_MEMORY,
-			 "while escaping the query format");
-		return 1;
-	}
-
 	register_printf_function('B', handle_blocksize, handle_arginfo);
 	register_printf_function('T', handle_clustersize, handle_arginfo);
 	register_printf_function('N', handle_numslots, handle_arginfo);
@@ -336,6 +302,47 @@ static int query_run(struct tunefs_operation *op, ocfs2_filesys *fs,
 	register_printf_function('M', handle_compat, handle_arginfo);
 	register_printf_function('H', handle_incompat, handle_arginfo);
 	register_printf_function('O', handle_ro_compat, handle_arginfo);
+}
+
+static int query_parse_option(struct tunefs_operation *op, char *arg)
+{
+	int argtype;
+
+	if (!arg) {
+		errorf("No query format specified\n");
+		return 1;
+	}
+
+	/*
+	 * We want to make sure that there are no "standard" specifiers in
+	 * the format, only our own, so ours must be registered first.
+	 */
+	query_register_specifiers();
+	if (parse_printf_format(arg, 1, &argtype)) {
+		errorf("Unknown type specifier in the query format: "
+		       "\"%s\"\n",
+		       arg);
+		return 1;
+	}
+
+	op->to_private = arg;
+
+	return 0;
+}
+
+
+static int query_run(struct tunefs_operation *op, ocfs2_filesys *fs,
+		     int flags)
+{
+	char *queryfmt = op->to_private;
+	char *fmt;
+
+	fmt = process_escapes(queryfmt);
+	if (!fmt) {
+		tcom_err(TUNEFS_ET_NO_MEMORY,
+			 "while escaping the query format");
+		return 1;
+	}
 
 	query_fs = fs;
 	fprintf(stdout, fmt);
