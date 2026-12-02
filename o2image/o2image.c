@@ -541,7 +541,7 @@ static errcode_t write_image_file(ocfs2_filesys *ofs, int fd)
 
 	ret = ocfs2_malloc_block(ofs->fs_io, &buf);
 	if (ret) {
-		com_err(program_name, ret, "allocating %lu bytes ",
+		com_err(program_name, ret, "allocating %u bytes ",
 			ofs->fs_blocksize);
 		return ret;
 	}
@@ -668,8 +668,8 @@ static int prompt_image_creation(ocfs2_filesys *ofs, int rawflg, char *filename)
 		if (ocfs2_test_bit(i, ofs->ost->ost_bmparr[n].arr_map))
 			img_size += ofs->fs_blocksize;
 
-	fprintf(stdout, "Image file expected to be %luK, "
-		"Available free space %luK. Continue ? (y/N): ",
+	fprintf(stdout, "Image file expected to be %"PRIu64"K, "
+		"Available free space %"PRIu64"K. Continue ? (y/N): ",
 		img_size/1024, free_spc/1024);
 	if (toupper(getchar()) != 'Y') {
 		fprintf(stdout, "Aborting image creation.\n");
